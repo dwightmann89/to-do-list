@@ -1,0 +1,295 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <title>Daily Mode Planner</title>
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="mobile-web-app-capable" content="yes">
+  <style>
+    :root { --pad: 14px; --radius: 14px; --gap: 10px; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+           margin: 0; background: #f6f7fb; color: #111; }
+    header { padding: var(--pad); text-align: center; background: white; position: sticky; top: 0; z-index: 2; border-bottom: 1px solid #e6e7ef;}
+    h1 { margin: 0; font-size: 20px; }
+    main { padding: var(--pad); max-width: 860px; margin: 0 auto; }
+    .card { background: white; border-radius: var(--radius); padding: var(--pad); box-shadow: 0 1px 2px rgba(0,0,0,0.04); margin-bottom: var(--pad); }
+    .row { display: grid; grid-template-columns: 1fr; gap: var(--gap); }
+    @media (min-width: 760px) { .row-3 { grid-template-columns: repeat(3,1fr); } }
+    button, .btn {
+      display: inline-block; border: 1px solid #cfd2dd; background: #fff; padding: 10px 14px; border-radius: 10px; font-weight: 600;
+      cursor: pointer; font-size: 14px;
+    }
+    button.primary { background: #111; color: #fff; border-color: #111; }
+    button.ghost { background: transparent; }
+    .muted { color: #666; font-size: 12px; }
+    .pill { font-size: 12px; padding: 3px 8px; border-radius: 999px; border: 1px solid #e0e3ee; background: #f4f5fa; display: inline-block; }
+    .title-row { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+    .mode-title { font-weight: 700; }
+    .flex { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .checklist { list-style: none; padding: 0; margin: 0; }
+    .checklist li { padding: 8px 0; border-bottom: 1px solid #f0f1f6; display:flex; gap:10px; align-items:flex-start; }
+    .time { width: 110px; flex: 0 0 auto; font-weight: 600; }
+    .task { flex: 1 1 auto; }
+    .bar { height: 8px; background: #eef0f8; border-radius: 999px; overflow:hidden; }
+    .bar > div { height:100%; background:#111; width:0%; transition: width 0.2s ease; }
+    .grid { display:grid; gap:8px; }
+    .grid.cols-2 { grid-template-columns: 1fr 1fr; }
+    .history { font-size: 13px; }
+    @media print {
+      header, #controls { display: none !important; }
+      body { background: #fff; }
+      .card { box-shadow: none; border: 1px solid #ddd; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Daily Mode Planner</h1>
+    <div class="muted">Pick your mode → get your checklist → save/share as PDF</div>
+  </header>
+  <main>
+    <section class="card" id="decider">
+      <div class="title-row">
+        <div>
+          <div class="mode-title">1) Morning Quick Check</div>
+          <div class="muted">Answer 2–3 questions to pick Normal / Mid / MVD</div>
+        </div>
+        <div class="pill" id="today"></div>
+      </div>
+      <div class="grid cols-2" style="margin-top:8px">
+        <div>
+          <div class="muted">Q1</div>
+          <div>Full energy and no major disruptions?</div>
+          <div class="flex" style="margin-top:6px">
+            <button onclick="setAns('q1',true)">Yes</button>
+            <button class="ghost" onclick="setAns('q1',false)">No</button>
+          </div>
+        </div>
+        <div id="q2wrap" style="display:none">
+          <div class="muted">Q2</div>
+          <div>Enough time for your full routine?</div>
+          <div class="flex" style="margin-top:6px">
+            <button onclick="setAns('q2',true)">Yes</button>
+            <button class="ghost" onclick="setAns('q2',false)">No</button>
+          </div>
+        </div>
+        <div id="q3wrap" style="display:none">
+          <div class="muted">Q3</div>
+          <div>Manageable with a lighter schedule?</div>
+          <div class="flex" style="margin-top:6px">
+            <button onclick="setAns('q3',true)">Yes</button>
+            <button class="ghost" onclick="setAns('q3',false)">No</button>
+          </div>
+        </div>
+      </div>
+      <div class="bar" style="margin-top:12px"><div id="progress"></div></div>
+      <div class="flex" id="controls" style="margin-top:10px">
+        <button class="primary" onclick="decide()">Pick Mode</button>
+        <button onclick="resetFlow()">Reset</button>
+      </div>
+    </section>
+
+    <section class="card" id="modeCard" style="display:none">
+      <div class="title-row">
+        <div>
+          <div class="mode-title">2) Today's Mode: <span id="modeName">—</span></div>
+          <div class="muted">Time-slotted checklist starting at 6:20am</div>
+        </div>
+        <div class="flex">
+          <button onclick="window.print()">Print / Save PDF</button>
+          <button onclick="logToday()">Log Today</button>
+        </div>
+      </div>
+      <ul class="checklist" id="checklist"></ul>
+    </section>
+
+    <section class="card">
+      <div class="title-row">
+        <div>
+          <div class="mode-title">3) Mode History</div>
+          <div class="muted">Your last 10 selections</div>
+        </div>
+        <div class="flex">
+          <button class="ghost" onclick="clearHistory()">Clear</button>
+        </div>
+      </div>
+      <div class="history" id="history"></div>
+    </section>
+
+    <section class="card">
+      <div class="mode-title">All Templates (reference)</div>
+      <div class="row row-3" id="allTemplates"></div>
+    </section>
+  </main>
+
+<script>
+const TEMPLATES = {
+  "Normal": [
+    ["6:20am", "Wake up"],
+    ["6:20–7:38am", "Get kids ready for school"],
+    ["7:38am", "Leave for school drop-off"],
+    ["7:45am", "School drop-off"],
+    ["8:00–11:00am", "Morning tasks / errands (mowing, cooking, cleaning as needed)"],
+    ["11:00am–1:00pm", "Schoolwork block"],
+    ["1:00–2:30pm", "Additional errands / rest / personal tasks"],
+    ["2:45–3:00pm", "Leave for work"],
+    ["3:45pm", "Work starts"],
+    ["Evening", "Meal prep, prep clothes, plan tomorrow"],
+    ["Optional", "Nap slot for tired days"],
+  ],
+  "Mid": [
+    ["6:20am", "Wake up"],
+    ["6:20–7:38am", "Get kids ready for school (simplified breakfast, quick prep)"],
+    ["7:38am", "Leave for school drop-off"],
+    ["7:45am", "School drop-off"],
+    ["8:00–10:00am", "One key errand or chore"],
+    ["10:00am–12:00pm", "Schoolwork: focus on top 2 assignments"],
+    ["12:00–2:30pm", "Light personal tasks / rest"],
+    ["3:00pm", "Leave for work"],
+    ["3:45pm", "Work starts"],
+    ["Evening", "Prep clothes OR plan tomorrow"],
+    ["Optional", "20–30 min rest if needed"],
+  ],
+  "MVD": [
+    ["6:20am (or when possible)", "Wake up (flexible)"],
+    ["6:20–7:38am", "Get kids ready for school (simplest route possible)"],
+    ["7:38am", "Leave for school drop-off"],
+    ["7:45am", "School drop-off"],
+    ["Morning", "Skip errands — do only 1 quick tidy (5 min)"],
+    ["Midday", "Schoolwork: complete only the most urgent task"],
+    ["2:45–3:00pm", "Light prep for work"],
+    ["3:45pm", "Work starts"],
+    ["Evening", "Drink water, rest, no extra chores"],
+  ]
+};
+
+const state = { q1:null, q2:null, q3:null };
+
+function setAns(q, val){
+  state[q] = val;
+  updateUI();
+}
+
+function updateUI(){
+  // Progress
+  const answered = ["q1","q2","q3"].filter(k => state[k] !== null).length;
+  document.getElementById('progress').style.width = (answered/3*100) + "%";
+
+  // Reveal Q2/Q3 depending on answers
+  const q2wrap = document.getElementById('q2wrap');
+  const q3wrap = document.getElementById('q3wrap');
+  if (state.q1 === true){ q2wrap.style.display = 'block'; q3wrap.style.display = 'none'; }
+  else if (state.q1 === false){ q2wrap.style.display = 'none'; q3wrap.style.display = 'block'; }
+  else { q2wrap.style.display = 'none'; q3wrap.style.display = 'none'; }
+}
+
+function decide(){
+  let mode = null;
+  if (state.q1 === true){
+    if (state.q2 === null){ alert("Answer Q2"); return; }
+    mode = state.q2 ? "Normal" : "Mid";
+  } else if (state.q1 === false){
+    if (state.q3 === null){ alert("Answer Q3"); return; }
+    mode = state.q3 ? "Mid" : "MVD";
+  } else {
+    alert("Answer Q1"); return;
+  }
+  showMode(mode);
+}
+
+function resetFlow(){
+  state.q1 = state.q2 = state.q3 = null;
+  updateUI();
+}
+
+function showMode(mode){
+  const modeCard = document.getElementById('modeCard');
+  const modeName = document.getElementById('modeName');
+  const checklist = document.getElementById('checklist');
+  modeName.textContent = mode;
+  checklist.innerHTML = "";
+  const key = todayKey() + "::" + mode;
+  TEMPLATES[mode].forEach((row, idx) => {
+    const id = key + "::" + idx;
+    const checked = localStorage.getItem(id) === "1";
+    const li = document.createElement('li');
+    const cb = document.createElement('input');
+    cb.type = "checkbox";
+    cb.checked = checked;
+    cb.addEventListener('change', () => {
+      localStorage.setItem(id, cb.checked ? "1" : "0");
+    });
+    const time = document.createElement('div');
+    time.className = 'time';
+    time.textContent = row[0];
+    const task = document.createElement('div');
+    task.className = 'task';
+    task.textContent = row[1];
+    li.appendChild(cb);
+    li.appendChild(time);
+    li.appendChild(task);
+    checklist.appendChild(li);
+  });
+  modeCard.style.display = 'block';
+  window.scrollTo({ top: modeCard.offsetTop - 8, behavior: 'smooth' });
+}
+
+function todayKey(){
+  const d = new Date();
+  return d.toISOString().slice(0,10);
+}
+
+function logToday(){
+  const mode = document.getElementById('modeName').textContent;
+  if (!mode || mode === "—"){ alert("Pick a mode first"); return; }
+  const key = "history";
+  const entry = { date: todayKey(), mode };
+  const existing = JSON.parse(localStorage.getItem(key) || "[]");
+  existing.unshift(entry);
+  localStorage.setItem(key, JSON.stringify(existing.slice(0,10)));
+  renderHistory();
+  alert("Logged!");
+}
+
+function renderHistory(){
+  const wrap = document.getElementById('history');
+  const items = JSON.parse(localStorage.getItem("history") || "[]");
+  if (!items.length){ wrap.textContent = "No history yet."; return; }
+  wrap.innerHTML = items.map(it => `<div>• ${it.date}: <b>${it.mode}</b></div>`).join("");
+}
+
+function clearHistory(){
+  localStorage.removeItem("history");
+  renderHistory();
+}
+
+function renderAllTemplates(){
+  const container = document.getElementById('allTemplates');
+  container.innerHTML = "";
+  Object.keys(TEMPLATES).forEach(mode => {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = `<div class="mode-title" style="margin-bottom:6px">${mode}</div>`;
+    const ul = document.createElement('ul');
+    ul.className = 'checklist';
+    TEMPLATES[mode].forEach(([t, task]) => {
+      const li = document.createElement('li');
+      li.innerHTML = `<div class="time">${t}</div><div class="task">${task}</div>`;
+      ul.appendChild(li);
+    });
+    card.appendChild(ul);
+    container.appendChild(card);
+  });
+}
+
+document.getElementById('today').textContent = new Date().toLocaleDateString();
+renderHistory();
+renderAllTemplates();
+updateUI();
+</script>
+</body>
+</html>
